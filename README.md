@@ -58,6 +58,15 @@ node server/threat-intel/collector.mjs --watch --interval-minutes=15
 Источники: CISA KEV (без ключа), abuse.ch URLhaus (`ABUSECH_AUTH_KEY`), AlienVault OTX (`OTX_API_KEY`).
 Подробности — в [server/README.md](server/README.md).
 
+## Совместная разработка
+
+- Публичный репозиторий: https://github.com/Ler1nes/Jarvis
+- Открыть облачную среду разработки (GitHub Codespaces): https://codespaces.new/Ler1nes/Jarvis
+- Сделать форк: https://github.com/Ler1nes/Jarvis/fork
+
+Для прямого доступа на запись добавьте коллаборатора в
+`Settings → Collaborators` репозитория (нужен GitHub-username).
+
 ## Безопасность
 
 - JWT HS256 с истечением и отзывом, scrypt-пароли, RBAC.
