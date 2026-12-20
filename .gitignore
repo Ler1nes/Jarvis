@@ -1,0 +1,39 @@
+# Build output
+out/
+build/
+cmake-build*/
+.vs/
+*.user
+*.obj
+*.ilk
+*.pdb
+*.exe
+*.dll
+*.lib
+
+# Frontend
+web/node_modules/
+web/.next/
+web/out/
+web/.env
+web/.env.local
+web/.env.*.local
+.env
+.env.local
+
+# Portable toolchain / downloaded runtime
+tools/node/
+
+# Local runtime data and secrets
+server/data/
+Jarvis/data/threat-intel/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# TypeScript build info
+*.tsbuildinfo

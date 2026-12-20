@@ -1,0 +1,13 @@
+{
+  "name": "jarvis-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Локальный API-сервер Jarvis для фронтенда и тестовых аккаунтов (без внешних зависимостей)",
+  "scripts": {
+    "start": "node jarvis-api.mjs",
+    "collect": "node threat-intel/collector.mjs",
+    "collect:watch": "node threat-intel/collector.mjs --watch",
+    "check": "node security-check.mjs"
+  }
+}

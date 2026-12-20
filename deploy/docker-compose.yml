@@ -1,0 +1,200 @@
+name: jarvis
+
+services:
+  jarvis:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        JARVIS_VERSION: "1.0.0"
+    image: jarvis:1.0.0
+    container_name: jarvis
+    restart: unless-stopped
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      JARVIS_GENERAL_ENVIRONMENT: production
+      JARVIS_STORAGE_TIMESCALEDB_HOST: timescaledb
+      JARVIS_STORAGE_TIMESCALEDB_PORT: "5432"
+      JARVIS_STORAGE_TIMESCALEDB_DATABASE: jarvis
+      JARVIS_STORAGE_TIMESCALEDB_USER: jarvis
+      JARVIS_STORAGE_TIMESCALEDB_PASSWORD: ${TIMESCALEDB_PASSWORD:?TIMESCALEDB_PASSWORD must be set}
+      JARVIS_STORAGE_REDIS_HOST: redis
+      JARVIS_STORAGE_REDIS_PORT: "6379"
+      JARVIS_STORAGE_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+      JARVIS_STORAGE_ELASTICSEARCH_HOST: elasticsearch
+      JARVIS_STORAGE_ELASTICSEARCH_PORT: "9200"
+      FIREWALL_API_KEY: ${FIREWALL_API_KEY:-}
+      EDR_CLIENT_ID: ${EDR_CLIENT_ID:-}
+      EDR_CLIENT_SECRET: ${EDR_CLIENT_SECRET:-}
+      SIEM_HEC_TOKEN: ${SIEM_HEC_TOKEN:-}
+      OTX_API_KEY: ${OTX_API_KEY:-}
+      NVD_API_KEY: ${NVD_API_KEY:-}
+      VAULT_MASTER_KEY: ${VAULT_MASTER_KEY:-}
+      SLACK_WEBHOOK: ${SLACK_WEBHOOK:-}
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+    volumes:
+      - type: bind
+        source: ../config/jarvis.yaml
+        target: 'C:\jarvis\config\jarvis.yaml'
+        read_only: true
+      - type: volume
+        source: jarvis_data
+        target: 'C:\var\lib\jarvis'
+      - type: volume
+        source: jarvis_models
+        target: 'C:\opt\jarvis\models'
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    networks:
+      - jarvis_net
+
+  timescaledb:
+    image: timescale/timescaledb:latest-pg14
+    container_name: jarvis-timescaledb
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: jarvis
+      POSTGRES_USER: jarvis
+      POSTGRES_PASSWORD: ${TIMESCALEDB_PASSWORD:?TIMESCALEDB_PASSWORD must be set}
+    ports:
+      - "5432:5432"
+    volumes:
+      - timescale_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jarvis -d jarvis"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - jarvis_net
+
+  redis:
+    image: redis:alpine
+    container_name: jarvis-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$${REDIS_PASSWORD}\""]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - jarvis_net
+
+  nats:
+    image: nats:latest
+    container_name: jarvis-nats
+    restart: unless-stopped
+    command: ["-js", "-m", "8222"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    volumes:
+      - nats_data:/data
+    networks:
+      - jarvis_net
+
+  elasticsearch:
+    image: elasticsearch:8.11.0
+    container_name: jarvis-elasticsearch
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200 >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    networks:
+      - jarvis_net
+
+  kibana:
+    image: kibana:8.11.0
+    container_name: jarvis-kibana
+    restart: unless-stopped
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+    ports:
+      - "5601:5601"
+    networks:
+      - jarvis_net
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: jarvis-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+    ports:
+      - "9090:9090"
+    volumes:
+      - type: bind
+        source: ./prometheus/prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+      - prometheus_data:/prometheus
+    networks:
+      - jarvis_net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: jarvis-grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?GRAFANA_PASSWORD must be set}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - jarvis_net
+
+volumes:
+  jarvis_data:
+  jarvis_models:
+  timescale_data:
+  redis_data:
+  nats_data:
+  elasticsearch_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  jarvis_net:
+    driver: bridge

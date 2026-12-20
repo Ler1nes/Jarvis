@@ -1,0 +1,222 @@
+general:
+  name: "Jarvis"
+  version: "1.0.0"
+  environment: production
+  log_level: info
+  data_dir: /var/lib/jarvis
+  temp_dir: /tmp/jarvis
+
+sensors:
+  network:
+    enabled: true
+    interfaces: [eth0, eth1]
+    bpf_filter: ""
+    promiscuous_mode: true
+    snaplen: 65535
+    buffer_size: 32MB
+
+  endpoint:
+    enabled: true
+    monitor_processes: true
+    monitor_files: true
+    monitor_registry: true
+    monitor_network: true
+    file_paths: [/etc, /var/log, "C:\\Windows\\System32"]
+
+  logs:
+    enabled: true
+    sources:
+      - type: syslog
+        port: 514
+        protocol: udp
+      - type: windows_event
+        channels: [Security, System, Application, PowerShell, Sysmon]
+      - type: file
+        path: /var/log/auth.log
+        format: syslog
+
+  cloud:
+    enabled: false
+    providers:
+      - type: aws
+        region: us-east-1
+        services: [cloudtrail, guardduty, config, vpc_flow]
+
+  identity:
+    enabled: true
+    providers:
+      - type: active_directory
+        domain: company.local
+      - type: azure_ad
+        tenant_id: xxx-xxx-xxx
+
+ml:
+  models_path: /opt/jarvis/models
+  inference_threads: 8
+  gpu_enabled: true
+  gpu_device: 0
+  batch_size: 32
+
+  models:
+    anomaly_detector:
+      path: anomaly_detector.onnx
+      threshold: 0.85
+      models: [isolation_forest, autoencoder, lstm]
+
+    malware_classifier:
+      path: malware_classifier.onnx
+      threshold: 0.90
+      models: [random_forest, xgboost, cnn]
+
+    phishing_detector:
+      path: phishing_detector.onnx
+      threshold: 0.80
+
+    ueba_model:
+      path: ueba_model.onnx
+      threshold: 0.75
+      profile_window_days: 30
+
+    ddos_detector:
+      path: ddos_detector.onnx
+      threshold: 0.90
+
+response:
+  auto_response: true
+  require_approval_for:
+    - ISOLATE_HOST
+    - DISABLE_USER
+    - DELETE_FILE
+  approval_timeout_minutes: 30
+
+  playbooks_path: /opt/jarvis/playbooks
+
+  integrations:
+    firewall:
+      type: palo_alto
+      url: https://panorama.company.com
+      api_key: ${FIREWALL_API_KEY}
+
+    edr:
+      type: crowdstrike
+      url: https://api.crowdstrike.com
+      client_id: ${EDR_CLIENT_ID}
+      client_secret: ${EDR_CLIENT_SECRET}
+
+    siem:
+      type: splunk
+      url: https://splunk.company.com
+      hec_token: ${SIEM_HEC_TOKEN}
+
+integrations:
+  threat_intel:
+    sources:
+      - type: alienvault_otx
+        api_key: ${OTX_API_KEY}
+        update_interval_minutes: 5
+      - type: abuse_ch
+        update_interval_minutes: 15
+
+  cve_monitor:
+    sources:
+      - type: nvd
+        api_key: ${NVD_API_KEY}
+        update_interval_hours: 1
+    kev_enabled: true
+
+  dark_web:
+    enabled: false
+    tor_proxy: socks5://localhost:9050
+
+  attack_surface:
+    enabled: true
+    scan_interval_hours: 24
+    domains: [company.com, company.ru]
+
+api:
+  rest:
+    enabled: true
+    host: 0.0.0.0
+    port: 8080
+    cors_origins: [https://jarvis.company.com]
+    rate_limit:
+      requests_per_minute: 1000
+
+  websocket:
+    enabled: true
+    host: 0.0.0.0
+    port: 8081
+
+  ai_assistant:
+    enabled: true
+    llm_model: llama-3-70b
+    llm_endpoint: http://localhost:8000
+
+security:
+  encryption:
+    algorithm: AES-256-GCM
+    key_rotation_days: 90
+    master_key_vault: ${VAULT_MASTER_KEY}
+
+  authentication:
+    mfa_required: true
+    mfa_methods: [totp, sms, email]
+    session_timeout_minutes: 30
+    session_timeout: 1800
+    password_policy:
+      min_length: 12
+      require_uppercase: true
+      require_lowercase: true
+      require_digits: true
+      require_special: true
+
+  audit:
+    enabled: true
+    retention_days: 365
+    log_level: verbose
+
+  rbac:
+    roles:
+      admin:
+        permissions: [all]
+      analyst:
+        permissions: [read_incidents, write_incidents, execute_response]
+      viewer:
+        permissions: [read_incidents, read_analytics]
+      auditor:
+        permissions: [read_audit_logs]
+
+storage:
+  timescaledb:
+    host: localhost
+    port: 5432
+    database: jarvis
+    user: jarvis
+    password: ${TIMESCALEDB_PASSWORD}
+
+  redis:
+    host: localhost
+    port: 6379
+    password: ${REDIS_PASSWORD}
+
+  elasticsearch:
+    host: localhost
+    port: 9200
+    index_prefix: jarvis
+
+monitoring:
+  prometheus:
+    enabled: true
+    port: 9090
+
+  grafana:
+    enabled: true
+    url: https://grafana.company.com
+
+  alerting:
+    enabled: true
+    channels:
+      - type: email
+        recipients: [soc@company.com]
+      - type: slack
+        webhook_url: ${SLACK_WEBHOOK}
